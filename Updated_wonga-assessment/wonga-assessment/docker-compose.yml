@@ -1,0 +1,128 @@
+version: '3.9'
+
+services:
+
+  # ─────────────────────────── PostgreSQL ───────────────────────────
+  wonga-postgres:
+    image: postgres:16-alpine
+    container_name: wonga-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wonga
+      POSTGRES_PASSWORD: wonga_secret
+      POSTGRES_MULTIPLE_DATABASES: wonga_auth,wonga_users
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wonga"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - wonga-net
+
+  # ─────────────────────────── Auth Service ─────────────────────────
+  wonga-auth-api:
+    build:
+      context: .
+      dockerfile: src/Services/Auth/Wonga.Auth.API/Dockerfile
+    container_name: wonga-auth-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5001
+      ConnectionStrings__AuthDb: "Host=wonga-postgres;Port=5432;Database=wonga_auth;Username=wonga;Password=wonga_secret"
+      JwtSettings__SecretKey: "WongaSuperSecretKeyForJwtTokenGeneration2024!@#"
+      JwtSettings__Issuer: "wonga-auth-api"
+      JwtSettings__Audience: "wonga-client"
+      JwtSettings__ExpiryHours: "24"
+      ServiceUrls__UsersService: "http://wonga-users-api:5002"
+    ports:
+      - "5001:5001"
+    depends_on:
+      wonga-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5001/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - wonga-net
+
+  # ─────────────────────────── User Service ─────────────────────────
+  wonga-users-api:
+    build:
+      context: .
+      dockerfile: src/Services/Users/Wonga.Users.API/Dockerfile
+    container_name: wonga-users-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5002
+      ConnectionStrings__UsersDb: "Host=wonga-postgres;Port=5432;Database=wonga_users;Username=wonga;Password=wonga_secret"
+      JwtSettings__SecretKey: "WongaSuperSecretKeyForJwtTokenGeneration2024!@#"
+      JwtSettings__Issuer: "wonga-auth-api"
+      JwtSettings__Audience: "wonga-client"
+    ports:
+      - "5002:5002"
+    depends_on:
+      wonga-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5002/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - wonga-net
+
+  # ─────────────────────────── API Gateway ──────────────────────────
+  wonga-gateway:
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Wonga.Gateway/Dockerfile
+    container_name: wonga-gateway
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      JwtSettings__SecretKey: "WongaSuperSecretKeyForJwtTokenGeneration2024!@#"
+      JwtSettings__Issuer: "wonga-auth-api"
+      JwtSettings__Audience: "wonga-client"
+      ReverseProxy__Clusters__auth-cluster__Destinations__auth-destination__Address: "http://wonga-auth-api:5001"
+      ReverseProxy__Clusters__users-cluster__Destinations__users-destination__Address: "http://wonga-users-api:5002"
+    ports:
+      - "8081:8080"   # host port bumped to avoid collisions
+    depends_on:
+      wonga-auth-api:
+        condition: service_healthy
+      wonga-users-api:
+        condition: service_healthy
+    networks:
+      - wonga-net
+
+  # ─────────────────────────── Blazor Frontend ──────────────────────
+  wonga-web:
+    build:
+      context: .
+      dockerfile: src/Frontend/Wonga.Web/Dockerfile
+    container_name: wonga-web
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - wonga-gateway
+    networks:
+      - wonga-net
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  wonga-net:
+    driver: bridge

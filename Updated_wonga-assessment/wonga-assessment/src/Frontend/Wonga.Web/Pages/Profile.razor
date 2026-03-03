@@ -1,0 +1,80 @@
+@page "/profile"
+@layout MainLayout
+@attribute [Authorize]
+
+<PageTitle>My Profile - Wonga</PageTitle>
+
+<div class="profile-container">
+    @if (_isLoading)
+    {
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Loading your profile...</p>
+        </div>
+    }
+    else if (_errorMessage is not null)
+    {
+        <div class="alert alert-error">@_errorMessage</div>
+    }
+    else if (_user is not null)
+    {
+        <div class="profile-card">
+            <div class="profile-avatar">
+                <span>@_user.FirstName[0]@_user.LastName[0]</span>
+            </div>
+            <div class="profile-info">
+                <h1>@_user.FirstName @_user.LastName</h1>
+                <p class="profile-email">@_user.Email</p>
+                <div class="profile-meta">
+                    <span>Member since @_user.CreatedAt.ToString("MMMM dd, yyyy")</span>
+                </div>
+            </div>
+            <div class="profile-details">
+                <div class="detail-row">
+                    <div class="detail-item">
+                        <label>First Name</label>
+                        <span>@_user.FirstName</span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Last Name</label>
+                        <span>@_user.LastName</span>
+                    </div>
+                </div>
+                <div class="detail-item">
+                    <label>Email Address</label>
+                    <span>@_user.Email</span>
+                </div>
+                <div class="detail-item">
+                    <label>Account ID</label>
+                    <span class="text-muted">@_user.Id</span>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IUserService UserService { get; set; } = default!;
+
+    private UserDetailsDto? _user;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _user = await UserService.GetCurrentUserAsync();
+            if (_user is null)
+                _errorMessage = "Could not load profile. Please try logging in again.";
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error loading profile: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

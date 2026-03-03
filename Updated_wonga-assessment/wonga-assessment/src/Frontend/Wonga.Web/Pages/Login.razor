@@ -1,0 +1,71 @@
+@page "/login"
+@page "/"
+@layout MainLayout
+
+<PageTitle>Login - Wonga</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-card-header">
+            <h1>Welcome Back</h1>
+            <p>Sign in to your account</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div class="alert alert-error">@_errorMessage</div>
+        }
+
+        <EditForm Model="_model" OnValidSubmit="HandleLogin" class="auth-form">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <InputText id="email" @bind-Value="_model.Email"
+                           class="form-control" placeholder="john@example.com" type="email" />
+                <ValidationMessage For="@(() => _model.Email)" class="validation-msg" />
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <InputText id="password" @bind-Value="_model.Password"
+                           class="form-control" type="password" placeholder="Your password" />
+                <ValidationMessage For="@(() => _model.Password)" class="validation-msg" />
+            </div>
+
+            <button type="submit" class="btn-primary" disabled="@_isLoading">
+                @(_isLoading ? "Signing in..." : "Sign In")
+            </button>
+        </EditForm>
+
+        <div class="auth-footer">
+            Don't have an account? <a href="/register">Register</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Inject] private IAuthService AuthService { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private readonly LoginRequest _model = new();
+    private bool _isLoading;
+    private string? _errorMessage;
+
+    private async Task HandleLogin()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        var (success, error) = await AuthService.LoginAsync(_model);
+
+        _isLoading = false;
+
+        if (success)
+            Nav.NavigateTo(ReturnUrl ?? "/profile", forceLoad: false);
+        else
+            _errorMessage = error;
+    }
+}

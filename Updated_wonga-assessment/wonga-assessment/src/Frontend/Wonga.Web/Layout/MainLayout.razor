@@ -1,0 +1,41 @@
+@inherits LayoutComponentBase
+
+<div class="wonga-layout">
+    <header class="wonga-header">
+        <div class="header-brand">
+            <span class="brand-logo">W</span>
+            <span class="brand-name">Wonga</span>
+        </div>
+        <nav class="header-nav">
+            <AuthorizeView>
+                <Authorized>
+                    <a href="/profile" class="nav-link">My Profile</a>
+                    <button class="btn-logout" @onclick="Logout">Logout</button>
+                </Authorized>
+                <NotAuthorized>
+                    <a href="/login" class="nav-link">Login</a>
+                    <a href="/register" class="nav-link nav-link-primary">Register</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </nav>
+    </header>
+
+    <main class="wonga-main">
+        @Body
+    </main>
+
+    <footer class="wonga-footer">
+        <p>&copy; @DateTime.Now.Year Wonga Assessment</p>
+    </footer>
+</div>
+
+@code {
+    [Inject] private IAuthService AuthService { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

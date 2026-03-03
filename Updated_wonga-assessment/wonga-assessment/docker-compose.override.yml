@@ -1,0 +1,56 @@
+# docker-compose.override.yml
+# Used by Visual Studio for local development. Overrides settings in docker-compose.yml.
+# This file is NOT used in production (docker-compose.yml is used standalone there).
+
+version: '3.9'
+
+services:
+
+  wonga-auth-api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:5001
+      - ConnectionStrings__AuthDb=Host=wonga-postgres;Port=5432;Database=wonga_auth;Username=wonga;Password=wonga_secret
+      - JwtSettings__SecretKey=WongaSuperSecretKeyForJwtTokenGeneration2024!@#
+      - JwtSettings__Issuer=wonga-auth-api
+      - JwtSettings__Audience=wonga-client
+      - JwtSettings__ExpiryHours=24
+      - ServiceUrls__UsersService=http://wonga-users-api:5002
+    ports:
+      - "5001:5001"
+    healthcheck:
+      disable: true
+
+  wonga-users-api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:5002
+      - ConnectionStrings__UsersDb=Host=wonga-postgres;Port=5432;Database=wonga_users;Username=wonga;Password=wonga_secret
+      - JwtSettings__SecretKey=WongaSuperSecretKeyForJwtTokenGeneration2024!@#
+      - JwtSettings__Issuer=wonga-auth-api
+      - JwtSettings__Audience=wonga-client
+    ports:
+      - "5002:5002"
+    healthcheck:
+      disable: true
+
+  wonga-gateway:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - JwtSettings__SecretKey=WongaSuperSecretKeyForJwtTokenGeneration2024!@#
+      - JwtSettings__Issuer=wonga-auth-api
+      - JwtSettings__Audience=wonga-client
+      - ReverseProxy__Clusters__auth-cluster__Destinations__auth-destination__Address=http://wonga-auth-api:5001
+      - ReverseProxy__Clusters__users-cluster__Destinations__users-destination__Address=http://wonga-users-api:5002
+    ports:
+      - "8081:8080"   # changed host port for local dev
+    depends_on:
+      wonga-auth-api:
+        condition: service_started
+      wonga-users-api:
+        condition: service_started
+
+  wonga-web:
+    ports:
+      - "3000:80"
